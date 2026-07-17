@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>DualSense Studio · full sensor + haptics console (WebHID)</title>
+<style>
+  :root{
+    --bg:#0a0d14; --bg2:#0e131d; --panel:rgba(20,26,38,.72); --panel2:rgba(28,36,52,.6);
+    --stroke:rgba(120,150,200,.14); --stroke2:rgba(120,150,200,.28);
+    --ink:#e8eef8; --ink-dim:#93a3bd; --ink-faint:#5f6f8c;
+    --accent:#3b82f6; --accent2:#22d3ee; --good:#34d399; --warn:#fbbf24; --bad:#f87171; --hot:#a78bfa;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --r:16px; --r-sm:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:var(--sans); color:var(--ink); background:var(--bg);
+    background-image:
+      radial-gradient(1200px 700px at 82% -8%, rgba(59,130,246,.16), transparent 60%),
+      radial-gradient(900px 600px at 6% 110%, rgba(34,211,238,.10), transparent 55%),
+      linear-gradient(180deg,#0a0d14,#080a10);
+    -webkit-font-smoothing:antialiased; min-height:100%;
+    padding:22px clamp(14px,3vw,40px) 60px;
+  }
+  a{color:var(--accent2);text-decoration:none}
+  h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
+  .mono{font-family:var(--mono)}
+
+  /* ---------- top bar ---------- */
+  header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:42px;height:42px;border-radius:12px;flex:0 0 auto;
+    background:conic-gradient(from 210deg,#3b82f6,#22d3ee,#a78bfa,#3b82f6);
+    box-shadow:0 6px 22px rgba(59,130,246,.35),inset 0 0 0 1px rgba(255,255,255,.15);
+    display:grid;place-items:center}
+  .logo svg{width:24px;height:24px}
+  .brand h1{font-size:19px;line-height:1.05}
+  .brand p{margin:2px 0 0;font-size:12px;color:var(--ink-dim)}
+  .spacer{flex:1 1 auto}
+  .status{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--ink-dim);
+    background:var(--panel);border:1px solid var(--stroke);padding:8px 13px;border-radius:999px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--ink-faint);box-shadow:0 0 0 0 rgba(0,0,0,0);transition:.3s}
+  .dot.on{background:var(--good);box-shadow:0 0 12px 1px rgba(52,211,153,.7)}
+  .dot.err{background:var(--bad);box-shadow:0 0 12px 1px rgba(248,113,113,.6)}
+  button.btn{font-family:var(--sans);font-size:14px;font-weight:600;color:#fff;cursor:pointer;
+    border:none;border-radius:12px;padding:11px 20px;transition:.15s;
+    background:linear-gradient(180deg,#3b82f6,#2563eb);box-shadow:0 6px 18px rgba(37,99,235,.35)}
+  button.btn:hover{transform:translateY(-1px);box-shadow:0 9px 24px rgba(37,99,235,.45)}
+  button.btn:active{transform:translateY(0)}
+  button.btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--stroke2);box-shadow:none}
+  button.btn.ghost:hover{border-color:var(--accent);background:var(--panel2)}
+  button.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;box-shadow:none}
+
+  /* ---------- layout ---------- */
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+  .card{grid-column:span 12;background:var(--panel);border:1px solid var(--stroke);border-radius:var(--r);
+    padding:18px 18px 20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 20px 40px -30px rgba(0,0,0,.9)}
+  .card h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.12em;color:var(--ink-dim);
+    display:flex;align-items:center;gap:8px;margin-bottom:14px}
+  .card h2 .tag{margin-left:auto;font-size:10.5px;letter-spacing:.06em;color:var(--ink-faint);
+    background:var(--panel2);border:1px solid var(--stroke);padding:3px 8px;border-radius:6px}
+  @media(min-width:900px){
+    .col6{grid-column:span 6}.col4{grid-column:span 4}.col8{grid-column:span 8}
+    .col3{grid-column:span 3}.col5{grid-column:span 5}.col7{grid-column:span 7}
+  }
+
+  /* ---------- sticks ---------- */
+  .sticks{display:flex;gap:18px;justify-content:space-around;flex-wrap:wrap}
+  .stickwrap{text-align:center}
+  .pad{width:150px;height:150px;border-radius:50%;position:relative;margin:0 auto;
+    background:radial-gradient(circle at 50% 42%,rgba(59,130,246,.10),transparent 70%),#0b0f18;
+    border:1px solid var(--stroke2);overflow:hidden}
+  .pad .cross{position:absolute;inset:0}
+  .pad .cross:before,.pad .cross:after{content:"";position:absolute;background:var(--stroke);}
+  .pad .cross:before{left:50%;top:0;bottom:0;width:1px;transform:translateX(-.5px)}
+  .pad .cross:after{top:50%;left:0;right:0;height:1px;transform:translateY(-.5px)}
+  .pad .ring{position:absolute;left:50%;top:50%;width:66%;height:66%;transform:translate(-50%,-50%);
+    border:1px dashed rgba(120,150,200,.16);border-radius:50%}
+  .knob{position:absolute;width:26px;height:26px;border-radius:50%;left:50%;top:50%;
+    transform:translate(-50%,-50%);background:radial-gradient(circle at 35% 30%,#e8f1ff,#3b82f6 70%,#1d4ed8);
+    box-shadow:0 3px 10px rgba(37,99,235,.6),0 0 0 1px rgba(255,255,255,.25) inset;transition:transform .03s linear}
+  .knob.click{box-shadow:0 0 0 3px rgba(34,211,238,.5),0 3px 10px rgba(37,99,235,.7)}
+  .stickwrap .lbl{font-size:11px;color:var(--ink-dim);margin-top:9px;letter-spacing:.05em}
+  .stickwrap .val{font-family:var(--mono);font-size:12px;color:var(--ink);margin-top:2px}
+
+  /* ---------- triggers ---------- */
+  .trig{display:flex;gap:16px}
+  .trigcol{flex:1}
+  .trigcol .name{font-size:11px;color:var(--ink-dim);display:flex;justify-content:space-between;margin-bottom:6px}
+  .trigcol .name b{font-family:var(--mono);color:var(--ink);font-weight:600}
+  .bar{height:14px;border-radius:8px;background:#0b0f18;border:1px solid var(--stroke);overflow:hidden;position:relative}
+  .bar>i{display:block;height:100%;width:0;border-radius:8px;
+    background:linear-gradient(90deg,#22d3ee,#3b82f6);transition:width .04s linear}
+  .fb{font-size:10.5px;color:var(--ink-faint);margin-top:5px;font-family:var(--mono)}
+  .fb.active{color:var(--hot)}
+
+  /* ---------- buttons grid ---------- */
+  .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .chip{font-size:11px;font-family:var(--mono);text-align:center;padding:9px 4px;border-radius:9px;
+    background:#0b0f18;border:1px solid var(--stroke);color:var(--ink-faint);transition:.08s;letter-spacing:.02em}
+  .chip.on{background:linear-gradient(180deg,rgba(59,130,246,.35),rgba(37,99,235,.2));
+    border-color:var(--accent);color:#fff;box-shadow:0 0 14px rgba(59,130,246,.35)}
+
+  /* ---------- motion ---------- */
+  .motion{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+  .scene{width:150px;height:150px;perspective:520px;flex:0 0 auto;margin:0 auto}
+  .cube{width:92px;height:60px;position:relative;transform-style:preserve-3d;margin:45px auto;
+    transition:transform .05s linear}
+  .face{position:absolute;border:1px solid rgba(120,160,220,.5);display:grid;place-items:center;
+    font-size:10px;color:rgba(220,235,255,.75);font-family:var(--mono);text-transform:uppercase;letter-spacing:.1em}
+  .f-front{width:92px;height:60px;background:rgba(59,130,246,.28);transform:translateZ(28px)}
+  .f-back{width:92px;height:60px;background:rgba(59,130,246,.14);transform:rotateY(180deg) translateZ(28px)}
+  .f-right{width:56px;height:60px;background:rgba(34,211,238,.22);left:18px;transform:rotateY(90deg) translateZ(46px)}
+  .f-left{width:56px;height:60px;background:rgba(34,211,238,.22);left:18px;transform:rotateY(-90deg) translateZ(46px)}
+  .f-top{width:92px;height:56px;background:rgba(167,139,250,.28);top:2px;transform:rotateX(90deg) translateZ(30px)}
+  .f-bottom{width:92px;height:56px;background:rgba(167,139,250,.14);top:2px;transform:rotateX(-90deg) translateZ(30px)}
+  .axes{flex:1;min-width:240px;display:flex;flex-direction:column;gap:11px}
+  .axis .h{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-dim);margin-bottom:4px}
+  .axis .h b{font-family:var(--mono);color:var(--ink);font-weight:600}
+  .mbar{height:9px;border-radius:6px;background:#0b0f18;border:1px solid var(--stroke);position:relative;overflow:hidden}
+  .mbar>i{position:absolute;top:0;bottom:0;left:50%;width:0;background:linear-gradient(90deg,#a78bfa,#22d3ee)}
+  .gest{margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .gest .big{font-size:22px;font-weight:700;letter-spacing:.02em;min-width:120px;
+    color:var(--hot);text-shadow:0 0 20px rgba(167,139,250,.4);transition:.2s}
+  .gest .log{font-family:var(--mono);font-size:11px;color:var(--ink-faint);flex:1;min-width:160px}
+
+  /* ---------- touchpad ---------- */
+  .touch{position:relative}
+  canvas#touchcv{width:100%;height:auto;display:block;border-radius:10px;border:1px solid var(--stroke2);background:#0b0f18}
+  .touchmeta{display:flex;gap:18px;margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--ink-dim);flex-wrap:wrap}
+
+  /* ---------- output controls ---------- */
+  .row{display:flex;align-items:center;gap:12px;margin:11px 0}
+  .row label{font-size:12.5px;color:var(--ink-dim);min-width:96px}
+  .row .rv{font-family:var(--mono);font-size:12px;color:var(--ink);min-width:42px;text-align:right}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;flex:1;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+    background:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.2)}
+  input[type=range].rumble{background:linear-gradient(90deg,#fb7185,#f59e0b)}
+  input[type=color]{width:52px;height:34px;border:1px solid var(--stroke2);border-radius:9px;background:none;cursor:pointer;padding:2px}
+  select,input[type=number],input[type=text].hex{font-family:var(--mono);font-size:12.5px;color:var(--ink);
+    background:#0b0f18;border:1px solid var(--stroke2);border-radius:8px;padding:8px 10px}
+  select{flex:1}
+  input[type=number]{width:66px}
+  .pills{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .pill{font-size:12px;padding:7px 13px;border-radius:999px;cursor:pointer;color:var(--ink-dim);
+    background:#0b0f18;border:1px solid var(--stroke);transition:.12s;user-select:none}
+  .pill:hover{border-color:var(--accent);color:var(--ink)}
+  .pill.on{background:linear-gradient(180deg,rgba(59,130,246,.3),rgba(37,99,235,.16));border-color:var(--accent);color:#fff}
+  .leds{display:flex;gap:9px;margin:8px 0}
+  .led{flex:1;height:34px;border-radius:8px;background:#0b0f18;border:1px solid var(--stroke);cursor:pointer;
+    display:grid;place-items:center;font-size:11px;font-family:var(--mono);color:var(--ink-faint);transition:.12s}
+  .led.on{background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.9),rgba(59,130,246,.5));color:#04101f;
+    border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.5)}
+  .hint{font-size:11.5px;color:var(--ink-faint);line-height:1.5;margin-top:10px}
+  .divider{height:1px;background:var(--stroke);margin:16px 0}
+  .params{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:9px}
+  .param{display:flex;flex-direction:column;gap:3px}
+  .param span{font-size:10.5px;color:var(--ink-faint)}
+  .subttl{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-faint);margin:14px 0 6px}
+
+  /* battery ring */
+  .battwrap{display:flex;align-items:center;gap:16px}
+  .ring{width:96px;height:96px;position:relative;flex:0 0 auto}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .pct{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);font-size:19px;font-weight:600}
+  .battmeta{font-size:12.5px;color:var(--ink-dim);line-height:1.7}
+  .battmeta b{color:var(--ink)}
+
+  .raw{width:100%;height:66px;resize:vertical;font-family:var(--mono);font-size:10.5px;line-height:1.5;
+    color:var(--ink-dim);background:#0b0f18;border:1px solid var(--stroke);border-radius:9px;padding:9px}
+  .meter{height:12px;border-radius:8px;background:#0b0f18;border:1px solid var(--stroke);overflow:hidden}
+  .meter>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#34d399,#fbbf24,#f87171)}
+  .kv{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-dim);padding:4px 0}
+  .kv b{font-family:var(--mono);color:var(--ink);font-weight:600}
+  .banner{grid-column:span 12;background:linear-gradient(90deg,rgba(59,130,246,.14),rgba(34,211,238,.06));
+    border:1px solid var(--stroke2);border-radius:14px;padding:14px 18px;font-size:13px;color:var(--ink-dim);display:none}
+  .banner.show{display:block}
+  .banner b{color:var(--ink)}
+  footer{margin-top:26px;text-align:center;font-size:11.5px;color:var(--ink-faint);line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M6 9h12a4 4 0 0 1 4 4v0a4 4 0 0 1-6.9 2.7L12 13l-3.1 2.7A4 4 0 0 1 2 13v0a4 4 0 0 1 4-4Z" stroke="#fff" stroke-width="1.6"/><circle cx="7.5" cy="12.5" r="1.1" fill="#fff"/><circle cx="16.5" cy="12.5" r="1.1" fill="#fff"/></svg>
+    </div>
+    <div>
+      <h1>DualSense Studio</h1>
+      <p>Full PS5 controller telemetry &amp; haptics console · WebHID</p>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Not connected</span></div>
+  <button class="btn ghost" id="disconnectBtn" disabled>Disconnect</button>
+  <button class="btn" id="connectBtn">Connect controller</button>
+</header>
+
+<div class="grid">
+
+  <div class="banner" id="banner"></div>
+
+  <!-- CONNECT / HOW TO -->
+  <div class="card col12" id="introCard">
+    <h2>Getting started <span class="tag">Chrome / Edge · macOS · Windows · Linux</span></h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px">
+      <div>
+        <div class="subttl">USB (recommended)</div>
+        <div class="hint">Plug the DualSense into a USB-C data cable, click <b>Connect controller</b>, pick “Wireless Controller”. USB unlocks the built-in speaker &amp; microphone (they appear as an audio device).</div>
+      </div>
+      <div>
+        <div class="subttl">Bluetooth</div>
+        <div class="hint">Hold <b>Create + PS</b> until the lightbar double-flashes, pair “DualSense Wireless Controller” in your OS Bluetooth settings, then click Connect. Motion &amp; touchpad auto-enable via feature report 0x05. (Speaker/mic are not exposed over BT.)</div>
+      </div>
+      <div>
+        <div class="subttl">Everything you can read &amp; drive</div>
+        <div class="hint">Sticks · analog &amp; digital triggers · all buttons · gyroscope · accelerometer · orientation + gesture detection · 2-finger touchpad · battery. Drive: dual rumble · RGB lightbar · 5 player LEDs · mic-mute LED · adaptive triggers (recoil / resistance / weapon / vibration) · speaker tones &amp; files · live mic meter.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STICKS -->
+  <div class="card col4">
+    <h2>Analog sticks</h2>
+    <div class="sticks">
+      <div class="stickwrap">
+        <div class="pad"><div class="cross"></div><div class="ring"></div><div class="knob" id="lstick"></div></div>
+        <div class="lbl">LEFT · L3</div><div class="val" id="lval">0.00, 0.00</div>
+      </div>
+      <div class="stickwrap">
+        <div class="pad"><div class="cross"></div><div class="ring"></div><div class="knob" id="rstick"></div></div>
+        <div class="lbl">RIGHT · R3</div><div class="val" id="rval">0.00, 0.00</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRIGGERS -->
+  <div class="card col4">
+    <h2>Triggers <span class="tag">analog + feedback</span></h2>
+    <div class="trig">
+      <div class="trigcol">
+        <div class="name">L2 <b id="l2pct">0%</b></div>
+        <div class="bar"><i id="l2bar"></i></div>
+        <div class="fb" id="l2fb">effect: idle</div>
+      </div>
+      <div class="trigcol">
+        <div class="name">R2 <b id="r2pct">0%</b></div>
+        <div class="bar"><i id="r2bar"></i></div>
+        <div class="fb" id="r2fb">effect: idle</div>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="battwrap">
+      <div class="ring">
+        <svg width="96" height="96" viewBox="0 0 96 96">
+          <circle cx="48" cy="48" r="40" fill="none" stroke="rgba(120,150,200,.14)" stroke-width="8"/>
+          <circle id="battArc" cx="48" cy="48" r="40" fill="none" stroke="#34d399" stroke-width="8"
+                  stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/>
+        </svg>
+        <div class="pct" id="battPct">·</div>
+      </div>
+      <div class="battmeta">
+        <div>Battery <b id="battState">unknown</b></div>
+        <div>Report rate <b id="hz">0 Hz</b></div>
+        <div>Link <b id="linkType">·</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BUTTONS -->
+  <div class="card col4">
+    <h2>Buttons</h2>
+    <div class="btns" id="btnGrid"></div>
+  </div>
+
+  <!-- MOTION -->
+  <div class="card col7">
+    <h2>Motion · gyroscope · accelerometer · gestures <span class="tag">6-axis IMU</span></h2>
+    <div class="motion">
+      <div class="scene">
+        <div class="cube" id="cube">
+          <div class="face f-front">front</div><div class="face f-back">back</div>
+          <div class="face f-right">R</div><div class="face f-left">L</div>
+          <div class="face f-top">top</div><div class="face f-bottom"></div>
+        </div>
+      </div>
+      <div class="axes" id="axes">
+        <div class="axis"><div class="h">Gyro X (pitch °/s) <b id="gx">0</b></div><div class="mbar"><i id="gxb"></i></div></div>
+        <div class="axis"><div class="h">Gyro Y (yaw °/s) <b id="gy">0</b></div><div class="mbar"><i id="gyb"></i></div></div>
+        <div class="axis"><div class="h">Gyro Z (roll °/s) <b id="gz">0</b></div><div class="mbar"><i id="gzb"></i></div></div>
+        <div class="axis"><div class="h">Accel X (g) <b id="ax">0</b></div><div class="mbar"><i id="axb"></i></div></div>
+        <div class="axis"><div class="h">Accel Y (g) <b id="ay">0</b></div><div class="mbar"><i id="ayb"></i></div></div>
+        <div class="axis"><div class="h">Accel Z (g) <b id="az">0</b></div><div class="mbar"><i id="azb"></i></div></div>
+      </div>
+    </div>
+    <div class="gest">
+      <div class="big" id="gestBig">·</div>
+      <div class="log" id="gestLog">tilt · shake · flick detection idle</div>
+    </div>
+  </div>
+
+  <!-- TOUCHPAD -->
+  <div class="card col5 touch">
+    <h2>Touchpad <span class="tag">1920 × 1080 · 2 points</span></h2>
+    <canvas id="touchcv" width="960" height="540"></canvas>
+    <div class="touchmeta">
+      <span id="t0">P0 ·</span><span id="t1">P1 ·</span><span id="tclick">click: no</span>
+    </div>
+  </div>
+
+  <!-- RUMBLE -->
+  <div class="card col6">
+    <h2>Vibration · dual rumble motors</h2>
+    <div class="row"><label>Left (low freq)</label>
+      <input type="range" class="rumble" id="rumbleL" min="0" max="255" value="0"><span class="rv" id="rumbleLv">0</span></div>
+    <div class="row"><label>Right (high freq)</label>
+      <input type="range" class="rumble" id="rumbleR" min="0" max="255" value="0"><span class="rv" id="rumbleRv">0</span></div>
+    <div class="pills">
+      <span class="pill" data-rp="pulse">Pulse</span>
+      <span class="pill" data-rp="heartbeat">Heartbeat</span>
+      <span class="pill" data-rp="ramp">Ramp</span>
+      <span class="pill" data-rp="rev">Engine rev</span>
+      <span class="pill" data-rp="stop">Stop</span>
+    </div>
+    <div class="hint">Left motor is a heavy low-frequency actuator, right is a light high-frequency one. Patterns run until you hit Stop.</div>
+  </div>
+
+  <!-- LIGHTBAR + LEDS -->
+  <div class="card col6">
+    <h2>Light · RGB lightbar · player LEDs · mute LED</h2>
+    <div class="row"><label>Lightbar</label>
+      <input type="color" id="lightColor" value="#0a49ff">
+      <input type="range" id="lightR" min="0" max="255" value="10"><span class="rv" id="lightRv">10</span></div>
+    <div class="row"><label style="min-width:96px">G / B</label>
+      <input type="range" id="lightG" min="0" max="255" value="73"><span class="rv" id="lightGv">73</span>
+      <input type="range" id="lightB" min="0" max="255" value="255"><span class="rv" id="lightBv">255</span></div>
+    <div class="pills">
+      <span class="pill" data-lp="rainbow">Rainbow cycle</span>
+      <span class="pill" data-lp="breathe">Breathe</span>
+      <span class="pill" data-lp="off">Off</span>
+    </div>
+    <div class="subttl">Player indicator LEDs</div>
+    <div class="leds" id="playerLeds"></div>
+    <div class="pills">
+      <span class="pill" data-plp="1">P1</span><span class="pill" data-plp="2">P2</span>
+      <span class="pill" data-plp="3">P3</span><span class="pill" data-plp="4">P4</span>
+      <span class="pill" data-plp="0">clear</span>
+    </div>
+    <div class="row" style="margin-top:12px"><label>Mic-mute LED</label>
+      <span class="pill" id="muteLedPill" data-toggle="mute">off</span></div>
+  </div>
+
+  <!-- ADAPTIVE TRIGGERS -->
+  <div class="card col12">
+    <h2>Adaptive triggers · resistance · weapon · vibration · recoil <span class="tag">L2 &amp; R2 force feedback</span></h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px" id="atGrid"></div>
+    <div class="divider"></div>
+    <div class="pills">
+      <span class="pill" data-recoil="R2">🔫 Fire recoil · R2</span>
+      <span class="pill" data-recoil="L2">🔫 Fire recoil · L2</span>
+      <span class="pill" data-recoil="both">Recoil · both</span>
+      <span class="pill" data-atclear="1">Release both triggers</span>
+    </div>
+    <div class="hint">Presets emit verified DualSense effect bytes (Nielk1 / nondebug encodings). Use <b>Raw</b> to send any mode + 10 parameter bytes from an external generator. “Recoil” fires a weapon effect plus a short rumble kick, then releases.</div>
+  </div>
+
+  <!-- AUDIO -->
+  <div class="card col12">
+    <h2>Audio · built-in speaker &amp; microphone <span class="tag">USB only · Web Audio / MediaDevices</span></h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px">
+      <div>
+        <div class="subttl">Speaker output</div>
+        <div class="row"><label>Device</label><select id="spkDevice"></select></div>
+        <div class="row"><label>Tone</label>
+          <select id="waveform" style="flex:0 0 120px"><option>sine</option><option>square</option><option>triangle</option><option>sawtooth</option></select>
+          <input type="range" id="toneFreq" min="80" max="2000" value="440"><span class="rv" id="toneFreqv">440</span></div>
+        <div class="pills">
+          <span class="pill" id="tonePlay">▶ Play tone</span>
+          <span class="pill" id="toneStop">■ Stop</span>
+          <span class="pill" id="beepSweep">Sweep test</span>
+        </div>
+        <div class="row"><label>Audio file</label><input type="file" id="audioFile" accept="audio/*" style="font-size:12px;color:var(--ink-dim)"></div>
+        <div class="pills"><span class="pill" id="filePlay">▶ Play file on controller</span><span class="pill" id="fileStop">■ Stop file</span></div>
+      </div>
+      <div>
+        <div class="subttl">Microphone input</div>
+        <div class="row"><label>Device</label><select id="micDevice"></select></div>
+        <div class="pills">
+          <span class="pill" id="micStart">● Start mic monitor</span>
+          <span class="pill" id="micStop">■ Stop</span>
+          <span class="pill" id="micRec">⦿ Record 5s</span>
+        </div>
+        <div class="subttl" style="margin-top:14px">Level</div>
+        <div class="meter"><i id="micMeter"></i></div>
+        <audio id="recPlayback" controls style="width:100%;margin-top:12px;display:none;filter:invert(.9) hue-rotate(180deg)"></audio>
+        <div class="hint" id="audioHint">Connect over <b>USB</b> and grant microphone permission to reveal the controller’s speaker &amp; mic. Over Bluetooth these do not appear as OS audio devices.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RAW -->
+  <div class="card col12">
+    <h2>Raw HID stream <span class="tag">debug</span></h2>
+    <div class="kv"><span>Input report</span><b id="inRid">·</b></div>
+    <textarea class="raw" id="rawIn" readonly></textarea>
+    <div class="kv" style="margin-top:8px"><span>Output report</span><b id="outRid">·</b></div>
+    <textarea class="raw" id="rawOut" readonly></textarea>
+  </div>
+
+</div>
+
+<footer>
+  DualSense Studio · built for Nikhil · runs entirely in your browser, no data leaves the device.<br>
+  Requires a Chromium browser with WebHID. VID 054C · PID 0CE6 (DualSense) / 0DF2 (DualSense Edge).
+</footer>
+
+<script>
+"use strict";
+/* ============================================================
+   DualSense WebHID · verified protocol (nondebug + Nielk1)
+   ============================================================ */
+const VENDOR_SONY = 0x054C;
+const PID_DUALSENSE = 0x0CE6, PID_DUALSENSE_EDGE = 0x0DF2;
+const USB_LEN = 63, BT31_LEN = 77;
+
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const hex8 = v => v.toString(16).padStart(2,"0").toUpperCase();
+
+/* ---------- shared state ---------- */
+let device=null, link="unknown", outSeq=1, rxCount=0, lastRxT=performance.now();
+const S = {                    // parsed input state
+  lx:0,ly:0,rx:0,ry:0,l2:0,r2:0,
+  buttons:{}, dpad:{up:0,down:0,left:0,right:0},
+  gyro:[0,0,0], accel:[0,0,0],
+  touch:[{a:0,id:0,x:0,y:0},{a:0,id:0,x:0,y:0}],
+  batt:0, battState:"unknown", l2fb:0, r2fb:0, motionOK:false
+};
+const O = {                    // desired output state
+  rumbleL:0, rumbleR:0, r:10, g:73, b:255,
+  playerLeds:0, muteLed:0,
+  r2:[0,0,0,0,0,0,0,0,0,0,0], l2:[0,0,0,0,0,0,0,0,0,0,0]  // [mode, p1..p10]
+};
+
+/* ============================================================
+   CRC32 (Bluetooth output framing)
+   ============================================================ */
+const crcTable = (()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}return t;})();
+function crc32(prefix, view){
+  let crc=0xFFFFFFFF;
+  for(const byte of prefix) crc=(crc>>>8)^crcTable[(crc^byte)&0xFF];
+  for(let i=0;i<view.byteLength;i++) crc=(crc>>>8)^crcTable[(crc^view.getUint8(i))&0xFF];
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function fillChecksum(reportId, data){
+  const crc=crc32([0xA2,reportId], new DataView(data.buffer,0,data.byteLength-4));
+  const n=data.byteLength;
+  data[n-4]=crc&0xff; data[n-3]=(crc>>>8)&0xff; data[n-2]=(crc>>>16)&0xff; data[n-1]=(crc>>>24)&0xff;
+}
+
+/* ============================================================
+   Adaptive trigger effect generators (return [mode, p1..p10])
+   ============================================================ */
+const TE = {
+  off(){ return [0,0,0,0,0,0,0,0,0,0,0]; },
+  // Uniform / constant resistance from `pos`(0-9) at `str`(1-8)
+  feedback(pos,str){
+    if(str<=0||str>8||pos>9) return TE.off();
+    const f=(str-1)&7; let fz=0,az=0;
+    for(let i=pos;i<10;i++){ fz|=f<<(3*i); az|=1<<i; }
+    return [0x21, az&0xff,(az>>8)&0xff, fz&0xff,(fz>>8)&0xff,(fz>>16)&0xff,(fz>>24)&0xff, 0,0,0,0];
+  },
+  // Gun-trigger: resistance start..end then snap. str 1-8
+  weapon(start,end,str){
+    if(start<2||start>7||end>8||end<=start||str<=0||str>8) return TE.off();
+    const z=(1<<start)|(1<<end);
+    return [0x25, z&0xff,(z>>8)&0xff, (str-1)&0xff, 0,0,0,0,0,0,0];
+  },
+  // Buzz while held, from `pos`, amplitude 1-8, frequency Hz
+  vibration(pos,amp,freq){
+    if(amp<=0||amp>8||pos>9||freq<=0) return TE.off();
+    const a=(amp-1)&7; let az=0,zn=0;
+    for(let i=pos;i<10;i++){ az|=a<<(3*i); zn|=1<<i; }
+    return [0x26, zn&0xff,(zn>>8)&0xff, az&0xff,(az>>8)&0xff,(az>>16)&0xff,(az>>24)&0xff, 0,0,freq&0xff,0];
+  },
+  // Bow draw: resistance ramps start..end, snapForce on release
+  bow(start,end,str,snap){
+    if(start>=end||end>8||str<=0||str>8||snap<=0||snap>8) return TE.off();
+    const z=(1<<start)|(1<<end);
+    const fp=(((str-1)&7))|(((snap-1)&7)<<3);
+    return [0x22, z&0xff,(z>>8)&0xff, fp&0xff,(fp>>8)&0xff, 0,0,0,0,0,0];
+  },
+  // Galloping / heartbeat rhythm between start..end
+  galloping(start,end,foot1,foot2,freq){
+    if(start>=end||end>9||foot1>=foot2||foot2>7||freq<=0) return TE.off();
+    const z=(1<<start)|(1<<end);
+    const tr=(foot2&7)|((foot1&7)<<3);
+    return [0x23, z&0xff,(z>>8)&0xff, tr&0xff, freq&0xff, 0,0,0,0,0,0];
+  },
+  // Machine gun: oscillating amplitude between two zones
+  machine(start,end,ampA,ampB,freq,period){
+    if(start>=end||end>9||ampA>7||ampB>7||freq<=0) return TE.off();
+    const z=(1<<start)|(1<<end);
+    const az=(ampA&7)|((ampB&7)<<3);
+    return [0x27, z&0xff,(z>>8)&0xff, az&0xff, freq&0xff, period&0xff, 0,0,0,0,0];
+  }
+};
+
+/* ============================================================
+   Connection
+   ============================================================ */
+async function connect(){
+  try{
+    const filters=[
+      {vendorId:VENDOR_SONY,productId:PID_DUALSENSE},
+      {vendorId:VENDOR_SONY,productId:PID_DUALSENSE_EDGE}
+    ];
+    const devices=await navigator.hid.requestDevice({filters});
+    if(!devices.length) return;
+    await openDevice(devices[0]);
+  }catch(e){ banner("Connection failed: "+e.message); }
+}
+async function openDevice(dev){
+  device=dev;
+  if(!device.opened) await device.open();
+  // detect USB vs BT by max input report length (bits)
+  link="unknown";
+  for(const c of device.collections){
+    if(c.usagePage!==0x01||c.usage!==0x05) continue;
+    const bits=c.inputReports.reduce((m,r)=>Math.max(m,r.items.reduce((s,i)=>s+i.reportSize*i.reportCount,0)),0);
+    if(bits===504) link="usb"; else if(bits===616) link="bluetooth";
+  }
+  device.oninputreport = onInput;
+  // ask BT controller to stream the rich 0x31 report (motion + touch)
+  try{ await device.receiveFeatureReport(0x05); }catch(e){}
+  setConnected(true);
+  refreshAudioDevices();
+}
+function disconnect(){
+  if(device){ try{ device.oninputreport=null; device.close(); }catch(e){} }
+  device=null; link="unknown"; setConnected(false);
+}
+navigator.hid.addEventListener("disconnect", e=>{ if(device&&e.device===device) disconnect(); });
+
+function setConnected(on){
+  $("dot").className = "dot"+(on?" on":"");
+  $("statusText").textContent = on ? `Connected · ${link.toUpperCase()}` : "Not connected";
+  $("connectBtn").disabled = on;
+  $("disconnectBtn").disabled = !on;
+  $("linkType").textContent = on ? link : "·";
+  $("introCard").style.display = on ? "none":"block";
+  if(!on){ S.motionOK=false; banner(""); }
+}
+function banner(msg){
+  const b=$("banner");
+  if(!msg){ b.classList.remove("show"); return; }
+  b.innerHTML=msg; b.classList.add("show");
+}
+
+/* ============================================================
+   Input parsing
+   ============================================================ */
+function onInput(event){
+  const id=event.reportId, r=event.data;
+  rxCount++;
+  // raw view
+  let s=hex8(id); for(let i=0;i<r.byteLength;i++) s+=" "+hex8(r.getUint8(i));
+  $("rawIn").value=s; $("inRid").textContent=`0x${hex8(id)} · ${r.byteLength} bytes`;
+
+  if(id===0x31){ link = link==="unknown"?"bluetooth":link; parseFull(r,1); }
+  else if(id===0x01){
+    if(r.byteLength>=USB_LEN){ link = link==="unknown"?"usb":link; parseFull(r,0); }
+    else parseMinimal(r,0);          // BT minimal report (no motion/touch)
+  }
+}
+function s16(lo,hi){ let v=(hi<<8)|lo; return v>0x7FFF ? v-0x10000 : v; }
+
+function parseMinimal(r,o){
+  S.lx=norm(r.getUint8(o)); S.ly=norm(r.getUint8(o+1));
+  S.rx=norm(r.getUint8(o+2)); S.ry=norm(r.getUint8(o+3));
+  S.l2=r.getUint8(o+4)/255; S.r2=r.getUint8(o+5)/255;
+  const b0=r.getUint8(o+7), b1=r.getUint8(o+8), b2=r.getUint8(o+9);
+  decodeButtons(b0,b1,b2);
+  S.motionOK=false;
+}
+function parseFull(r,o){
+  S.lx=norm(r.getUint8(o)); S.ly=norm(r.getUint8(o+1));
+  S.rx=norm(r.getUint8(o+2)); S.ry=norm(r.getUint8(o+3));
+  S.l2=r.getUint8(o+4)/255; S.r2=r.getUint8(o+5)/255;
+  decodeButtons(r.getUint8(o+7), r.getUint8(o+8), r.getUint8(o+9));
+  // motion
+  S.gyro=[s16(r.getUint8(o+15),r.getUint8(o+16)), s16(r.getUint8(o+17),r.getUint8(o+18)), s16(r.getUint8(o+19),r.getUint8(o+20))];
+  S.accel=[s16(r.getUint8(o+21),r.getUint8(o+22)), s16(r.getUint8(o+23),r.getUint8(o+24)), s16(r.getUint8(o+25),r.getUint8(o+26))];
+  // touch points (4 bytes each)
+  parseTouch(r,o+32,0); parseTouch(r,o+36,1);
+  // trigger feedback + battery
+  S.r2fb=r.getUint8(o+41); S.l2fb=r.getUint8(o+42);
+  const b0=r.getUint8(o+52), b1=r.getUint8(o+53);
+  S.batt = Math.min(100, Math.round((b0&0x0f)*100/8));
+  const charging=!!(b1&0x08), full=!!(b0&0x20);
+  S.battState = full?"full":(charging?"charging":"discharging");
+  S.motionOK=true;
+}
+function parseTouch(r,base,i){
+  const c=r.getUint8(base), x1=r.getUint8(base+1), x2=r.getUint8(base+2), y=r.getUint8(base+3);
+  S.touch[i]={ a:(c&0x80)?0:1, id:c&0x7f, x:((x2&0x0f)<<8)|x1, y:(y<<4)|((x2&0xf0)>>4) };
+}
+function decodeButtons(b0,b1,b2){
+  const d=b0&0x0f;
+  S.dpad.up = (d===0||d===1||d===7)?1:0;
+  S.dpad.down = (d===3||d===4||d===5)?1:0;
+  S.dpad.left = (d===5||d===6||d===7)?1:0;
+  S.dpad.right = (d===1||d===2||d===3)?1:0;
+  S.buttons={
+    square:b0&0x10, cross:b0&0x20, circle:b0&0x40, triangle:b0&0x80,
+    l1:b1&0x01, r1:b1&0x02, l2:b1&0x04, r2:b1&0x08,
+    create:b1&0x10, options:b1&0x20, l3:b1&0x40, r3:b1&0x80,
+    ps:b2&0x01, touchpad:b2&0x02, mute:b2&0x04
+  };
+}
+const norm = v => (v-127.5)/127.5;
+
+/* ============================================================
+   Output report · built & sent every frame while connected
+   ============================================================ */
+async function sendOutput(){
+  if(!device||link==="unknown") return;
+  let reportId, data, common, r2off, l2off;
+  if(link==="bluetooth"){
+    reportId=0x31; data=new Uint8Array(BT31_LEN);
+    data[0]=(outSeq<<4); if(++outSeq===16) outSeq=0;
+    data[1]=0x10;                              // DS_OUTPUT_TAG
+    common=new DataView(data.buffer,2,47); r2off=10; l2off=21;
+  }else{
+    reportId=0x02; data=new Uint8Array(47);
+    common=new DataView(data.buffer,0,47); r2off=10; l2off=21;
+  }
+  common.setUint8(0,0xff);                     // valid_flag0
+  common.setUint8(1,0xf7);                     // valid_flag1
+  common.setUint8(2,O.rumbleR|0);              // right motor
+  common.setUint8(3,O.rumbleL|0);              // left motor
+  common.setUint8(8,O.muteLed);                // mute LED
+  common.setUint8(9,O.muteLed?0x00:0x10);      // power-save / mic mute
+  for(let i=0;i<11;i++) common.setUint8(r2off+i, O.r2[i]|0);   // R2 effect [mode,p1..p10]
+  for(let i=0;i<11;i++) common.setUint8(l2off+i, O.l2[i]|0);   // L2 effect
+  common.setUint8(39,0x02);                    // valid_flag2 (lightbar setup enable)
+  common.setUint8(41,0x02);                    // enable LEDs
+  common.setUint8(43,O.playerLeds);            // player LED bitmask
+  common.setUint8(44,O.r); common.setUint8(45,O.g); common.setUint8(46,O.b);
+  if(link==="bluetooth") fillChecksum(reportId,data);
+
+  let s=hex8(reportId); for(const byte of data) s+=" "+hex8(byte);
+  $("rawOut").value=s; $("outRid").textContent=`0x${hex8(reportId)} · ${data.byteLength} bytes`;
+  try{ await device.sendReport(reportId,data); }
+  catch(e){ /* transient during disconnect */ }
+}
+
+/* ============================================================
+   Gesture detection
+   ============================================================ */
+let yaw=0, lastGest=0, gestHold=0;
+function detectGestures(dt){
+  const [gx,gy,gz]=S.gyro, [ax,ay,az]=S.accel;
+  yaw = (yaw + (gy/1024)*dt) % 360;
+  const mag=Math.sqrt(ax*ax+ay*ay+az*az)/8192;   // g
+  const now=performance.now();
+  let g=null;
+  if(Math.abs(mag-1)>0.75) g="SHAKE";
+  else if(gx>12000) g="FLICK ↑"; else if(gx<-12000) g="FLICK ↓";
+  else if(gz>12000) g="FLICK →"; else if(gz<-12000) g="FLICK ←";
+  else if(gy>12000) g="TWIST ↻"; else if(gy<-12000) g="TWIST ↺";
+  if(g && now-lastGest>320){
+    lastGest=now; gestHold=now;
+    $("gestBig").textContent=g;
+    $("gestLog").textContent=`${new Date().toLocaleTimeString()} · ${g}  ·  |a|=${mag.toFixed(2)}g`;
+  }
+  if(now-gestHold>900 && $("gestBig").textContent!=="·") $("gestBig").textContent="·";
+}
+
+/* ============================================================
+   Render loop
+   ============================================================ */
+const btnDefs=[["△","triangle"],["◯","circle"],["✕","cross"],["▢","square"],
+  ["L1","l1"],["R1","r1"],["L2","l2"],["R2","r2"],
+  ["◀","d_left"],["▲","d_up"],["▼","d_down"],["▶","d_right"],
+  ["L3","l3"],["R3","r3"],["Create","create"],["Options","options"],
+  ["PS","ps"],["Pad","touchpad"],["Mute","mute"],["·","_"]];
+(function buildBtnGrid(){
+  const g=$("btnGrid");
+  btnDefs.forEach(([lbl,key])=>{ const d=document.createElement("div"); d.className="chip"; d.dataset.k=key; d.textContent=lbl; g.appendChild(d); });
+})();
+
+const tcv=$("touchcv"), tctx=tcv.getContext("2d");
+function drawTouch(){
+  const w=tcv.width,h=tcv.height;
+  tctx.clearRect(0,0,w,h);
+  tctx.strokeStyle="rgba(120,150,200,.12)"; tctx.lineWidth=1;
+  for(let i=1;i<8;i++){ tctx.beginPath();tctx.moveTo(w/8*i,0);tctx.lineTo(w/8*i,h);tctx.stroke(); }
+  for(let i=1;i<5;i++){ tctx.beginPath();tctx.moveTo(0,h/4.5*i);tctx.lineTo(w,h/4.5*i);tctx.stroke(); }
+  const cols=["#22d3ee","#a78bfa"];
+  S.touch.forEach((p,i)=>{
+    if(!p.a) return;
+    const x=p.x/1920*w, y=p.y/1080*h;
+    const grd=tctx.createRadialGradient(x,y,2,x,y,34);
+    grd.addColorStop(0,cols[i]); grd.addColorStop(1,"rgba(0,0,0,0)");
+    tctx.fillStyle=grd; tctx.beginPath();tctx.arc(x,y,34,0,7);tctx.fill();
+    tctx.fillStyle="#fff"; tctx.beginPath();tctx.arc(x,y,6,0,7);tctx.fill();
+  });
+}
+
+let lastFrame=performance.now();
+function render(){
+  const now=performance.now(); const dt=(now-lastFrame)/1000; lastFrame=now;
+  // sticks
+  place("lstick",S.lx,S.ly,S.buttons.l3); place("rstick",S.rx,S.ry,S.buttons.r3);
+  $("lval").textContent=`${S.lx.toFixed(2)}, ${S.ly.toFixed(2)}`;
+  $("rval").textContent=`${S.rx.toFixed(2)}, ${S.ry.toFixed(2)}`;
+  // triggers
+  $("l2bar").style.width=(S.l2*100)+"%"; $("r2bar").style.width=(S.r2*100)+"%";
+  $("l2pct").textContent=Math.round(S.l2*100)+"%"; $("r2pct").textContent=Math.round(S.r2*100)+"%";
+  fbText("l2fb",S.l2fb); fbText("r2fb",S.r2fb);
+  // buttons
+  document.querySelectorAll(".chip").forEach(c=>{
+    const k=c.dataset.k; let on=0;
+    if(k.startsWith("d_")) on=S.dpad[k.slice(2)];
+    else if(k!=="_") on=S.buttons[k];
+    c.classList.toggle("on",!!on);
+  });
+  // motion
+  if(S.motionOK){
+    detectGestures(dt);
+    mrow("gx","gxb",S.gyro[0],32768,v=>(v/16).toFixed(0));
+    mrow("gy","gyb",S.gyro[1],32768,v=>(v/16).toFixed(0));
+    mrow("gz","gzb",S.gyro[2],32768,v=>(v/16).toFixed(0));
+    mrow("ax","axb",S.accel[0],16384,v=>(v/8192).toFixed(2));
+    mrow("ay","ayb",S.accel[1],16384,v=>(v/8192).toFixed(2));
+    mrow("az","azb",S.accel[2],16384,v=>(v/8192).toFixed(2));
+    const roll=Math.atan2(S.accel[1],S.accel[2])*180/Math.PI;
+    const pitch=Math.atan2(-S.accel[0],Math.hypot(S.accel[1],S.accel[2]))*180/Math.PI;
+    $("cube").style.transform=`rotateX(${clamp(pitch,-90,90)}deg) rotateY(${yaw}deg) rotateZ(${clamp(roll,-90,90)}deg)`;
+  }
+  // touchpad
+  drawTouch();
+  $("t0").textContent = S.touch[0].a?`P0 x${S.touch[0].x} y${S.touch[0].y}`:"P0 ·";
+  $("t1").textContent = S.touch[1].a?`P1 x${S.touch[1].x} y${S.touch[1].y}`:"P1 ·";
+  $("tclick").textContent = "click: "+(S.buttons.touchpad?"yes":"no");
+  // battery + hz
+  $("battPct").textContent = device?S.batt+"%":"·";
+  $("battState").textContent = device?S.battState:"unknown";
+  const off=251.3*(1-S.batt/100); $("battArc").style.strokeDashoffset=off;
+  $("battArc").style.stroke = S.batt<20?"#f87171":(S.batt<50?"#fbbf24":"#34d399");
+  if(now-lastRxT>500){ $("hz").textContent=Math.round(rxCount/((now-lastRxT)/1000))+" Hz"; rxCount=0; lastRxT=now; }
+  requestAnimationFrame(render);
+}
+function place(id,x,y,click){
+  const el=$(id); const r=55;
+  el.style.transform=`translate(calc(-50% + ${clamp(x,-1,1)*r}px), calc(-50% + ${clamp(y,-1,1)*r}px))`;
+  el.classList.toggle("click",!!click);
+}
+function mrow(t,bar,val,scale,fmt){
+  $(t).textContent=fmt(val);
+  const pct=clamp(val/scale,-1,1)*50;
+  const b=$(bar);
+  if(pct>=0){ b.style.left="50%"; b.style.width=pct+"%"; } else { b.style.left=(50+pct)+"%"; b.style.width=(-pct)+"%"; }
+}
+function fbText(id,fb){
+  const active=fb&0x10, st=fb&0x0f;
+  const e=$(id); e.textContent="effect: "+(active?`active (${st})`:"idle");
+  e.classList.toggle("active",!!active);
+}
+
+/* main output/render loops */
+async function outputLoop(){ await sendOutput(); setTimeout(outputLoop, 16); }
+outputLoop(); requestAnimationFrame(render);
+
+/* ============================================================
+   Output control wiring
+   ============================================================ */
+$("connectBtn").onclick=connect;
+$("disconnectBtn").onclick=disconnect;
+
+// rumble
+const rl=$("rumbleL"), rr=$("rumbleR");
+rl.oninput=()=>{stopRumblePat();O.rumbleL=+rl.value;$("rumbleLv").textContent=rl.value;};
+rr.oninput=()=>{stopRumblePat();O.rumbleR=+rr.value;$("rumbleRv").textContent=rr.value;};
+let rumblePat=null;
+function stopRumblePat(){ if(rumblePat){clearInterval(rumblePat);rumblePat=null;} }
+function setRumble(l,r){ O.rumbleL=l;O.rumbleR=r; rl.value=l;rr.value=r;$("rumbleLv").textContent=l;$("rumbleRv").textContent=r; }
+document.querySelectorAll("[data-rp]").forEach(p=>p.onclick=()=>{
+  stopRumblePat(); const m=p.dataset.rp;
+  if(m==="stop"){ setRumble(0,0); return; }
+  let t=0;
+  rumblePat=setInterval(()=>{
+    t+=0.05;
+    if(m==="pulse"){ const v=(Math.sin(t*6)>0)?200:0; setRumble(v,v); }
+    else if(m==="heartbeat"){ const ph=t%1.1; const v=(ph<0.09||(ph>0.22&&ph<0.31))?230:0; setRumble(v,v*0.6|0); }
+    else if(m==="ramp"){ const v=Math.round((Math.sin(t)*0.5+0.5)*255); setRumble(v,255-v); }
+    else if(m==="rev"){ const v=Math.round((Math.abs(Math.sin(t*3))*0.7+0.3)*255); setRumble(v*0.5|0,v); }
+  },50);
+});
+
+// lightbar
+function setLight(r,g,b){ O.r=r;O.g=g;O.b=b;
+  $("lightR").value=r;$("lightG").value=g;$("lightB").value=b;
+  $("lightRv").textContent=r;$("lightGv").textContent=g;$("lightBv").textContent=b;
+  $("lightColor").value="#"+[r,g,b].map(x=>hex8(x).toLowerCase()).join("");
+}
+["lightR","lightG","lightB"].forEach(id=>$(id).oninput=()=>{ stopLightPat();
+  setLight(+$("lightR").value,+$("lightG").value,+$("lightB").value); });
+$("lightColor").oninput=e=>{ stopLightPat(); const h=e.target.value;
+  setLight(parseInt(h.substr(1,2),16),parseInt(h.substr(3,2),16),parseInt(h.substr(5,2),16)); };
+let lightPat=null;
+function stopLightPat(){ if(lightPat){cancelAnimationFrame(lightPat);lightPat=null;} }
+document.querySelectorAll("[data-lp]").forEach(p=>p.onclick=()=>{
+  stopLightPat(); const m=p.dataset.lp;
+  if(m==="off"){ setLight(0,0,0); return; }
+  let t=0;
+  const loop=()=>{ t+=0.02;
+    if(m==="rainbow"){ const h=t*60%360; const c=hsl(h,1,0.5); setLight(...c); }
+    else if(m==="breathe"){ const k=Math.sin(t*2)*0.5+0.5; setLight(Math.round(10*k),Math.round(73*k),Math.round(255*k)); }
+    lightPat=requestAnimationFrame(loop);
+  }; loop();
+});
+function hsl(h,s,l){ const a=s*Math.min(l,1-l); const f=n=>{const k=(n+h/30)%12; return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))));}; return [f(0),f(8),f(4)]; }
+
+// player LEDs · 5 individual
+const PL_BITS=[0x01,0x02,0x04,0x08,0x10];
+const pl=$("playerLeds");
+PL_BITS.forEach((bit,i)=>{ const d=document.createElement("div"); d.className="led"; d.textContent=i+1;
+  d.onclick=()=>{ O.playerLeds^=bit; renderLeds(); }; pl.appendChild(d); });
+function renderLeds(){ [...pl.children].forEach((c,i)=>c.classList.toggle("on",!!(O.playerLeds&PL_BITS[i]))); }
+const PL_PRESETS={1:0x04,2:0x0a,3:0x15,4:0x1b,0:0x00};
+document.querySelectorAll("[data-plp]").forEach(p=>p.onclick=()=>{ O.playerLeds=PL_PRESETS[p.dataset.plp]; renderLeds(); });
+
+// mute LED
+$("muteLedPill").onclick=()=>{ O.muteLed=O.muteLed?0:1; $("muteLedPill").textContent=O.muteLed?"on":"off"; $("muteLedPill").classList.toggle("on",!!O.muteLed); };
+
+/* ---------- adaptive triggers UI ---------- */
+const AT_EFFECTS={
+  off:{label:"Off",params:[]},
+  feedback:{label:"Constant resistance",params:[["Start pos",0,9,3],["Strength",1,8,6]],fn:(p)=>TE.feedback(p[0],p[1])},
+  weapon:{label:"Weapon (gun)",params:[["Start",2,7,4],["End",3,8,6],["Strength",1,8,7]],fn:(p)=>TE.weapon(p[0],p[1],p[2])},
+  vibration:{label:"Vibration",params:[["Start pos",0,9,0],["Amplitude",1,8,6],["Freq Hz",1,60,20]],fn:(p)=>TE.vibration(p[0],p[1],p[2])},
+  bow:{label:"Bow",params:[["Start",0,7,1],["End",1,8,6],["Strength",1,8,5],["Snap",1,8,7]],fn:(p)=>TE.bow(p[0],p[1],p[2],p[3])},
+  galloping:{label:"Galloping",params:[["Start",0,8,0],["End",1,9,8],["Foot 1",0,6,1],["Foot 2",1,7,3],["Freq",1,20,8]],fn:(p)=>TE.galloping(p[0],p[1],p[2],p[3],p[4])},
+  machine:{label:"Machine gun",params:[["Start",0,8,1],["End",1,9,8],["Amp A",0,7,2],["Amp B",0,7,7],["Freq",1,40,10],["Period",0,10,3]],fn:(p)=>TE.machine(p[0],p[1],p[2],p[3],p[4],p[5])},
+  raw:{label:"Raw bytes",params:[],raw:true}
+};
+function buildAT(side){
+  const key=side.toLowerCase();
+  const wrap=document.createElement("div");
+  wrap.innerHTML=`<div class="subttl">${side} trigger</div>
+    <select id="at_${key}_sel"></select>
+    <div class="params" id="at_${key}_params" style="margin-top:10px"></div>
+    <div id="at_${key}_raw" style="display:none;margin-top:10px">
+      <input type="text" class="hex" id="at_${key}_rawin" placeholder="mode,p1,...,p10 (hex or dec)" style="width:100%">
+    </div>`;
+  $("atGrid").appendChild(wrap);
+  const sel=wrap.querySelector(`#at_${key}_sel`);
+  for(const [k,v] of Object.entries(AT_EFFECTS)){ const o=document.createElement("option"); o.value=k;o.textContent=v.label;sel.appendChild(o); }
+  sel.onchange=()=>renderATParams(side);
+  renderATParams(side);
+}
+function renderATParams(side){
+  const key=side.toLowerCase();
+  const eff=AT_EFFECTS[$(`at_${key}_sel`).value];
+  const pc=$(`at_${key}_params`), rawBox=$(`at_${key}_raw`);
+  pc.innerHTML=""; rawBox.style.display=eff.raw?"block":"none";
+  if(eff.raw){ applyAT(side); return; }
+  eff.params.forEach(([lbl,min,max,def],i)=>{
+    const d=document.createElement("div"); d.className="param";
+    d.innerHTML=`<span>${lbl}</span><input type="number" min="${min}" max="${max}" value="${def}" data-i="${i}">`;
+    d.querySelector("input").oninput=()=>applyAT(side);
+    pc.appendChild(d);
+  });
+  applyAT(side);
+}
+function applyAT(side){
+  const key=side.toLowerCase();
+  const eff=AT_EFFECTS[$(`at_${key}_sel`).value];
+  let bytes;
+  if(eff.raw){
+    const raw=$(`at_${key}_rawin`).value.trim();
+    bytes=[0,0,0,0,0,0,0,0,0,0,0];
+    if(raw){ raw.split(/[, ]+/).slice(0,11).forEach((t,i)=>{ bytes[i]=(t.startsWith("0x")?parseInt(t,16):(/^[0-9]+$/.test(t)?+t:parseInt(t,16)))&0xff||0; }); }
+  }else if(eff.params.length===0){ bytes=TE.off(); }
+  else{
+    const vals=[...$(`at_${key}_params`).querySelectorAll("input")].map(i=>+i.value);
+    bytes=eff.fn(vals);
+  }
+  if(side==="R2") O.r2=bytes; else O.l2=bytes;
+}
+buildAT("L2"); buildAT("R2");
+
+// recoil = weapon effect + rumble kick, then release
+document.querySelectorAll("[data-recoil]").forEach(p=>p.onclick=()=>{
+  const which=p.dataset.recoil;
+  const kick=TE.weapon(2,7,8);
+  if(which==="R2"||which==="both") O.r2=kick;
+  if(which==="L2"||which==="both") O.l2=kick;
+  setRumble(180,255); stopRumblePat();
+  setTimeout(()=>setRumble(0,0),120);
+  setTimeout(()=>{ if(which==="R2"||which==="both") O.r2=TE.off(); if(which==="L2"||which==="both") O.l2=TE.off(); },220);
+});
+document.querySelector("[data-atclear]").onclick=()=>{ O.r2=TE.off();O.l2=TE.off(); };
+
+// tone freq label
+$("toneFreq").oninput=()=>$("toneFreqv").textContent=$("toneFreq").value;
+
+renderLeds();
+
+/* ============================================================
+   AUDIO · speaker (Web Audio + setSinkId) & mic (getUserMedia)
+   ============================================================ */
+let audioCtx=null, osc=null, gain=null, sweeping=null;
+let micStream=null, micAnalyser=null, micRAF=null, recorder=null, recChunks=[];
+const fileAudio=new Audio(); fileAudio.crossOrigin="anonymous";
+
+async function refreshAudioDevices(){
+  try{
+    const devs=await navigator.mediaDevices.enumerateDevices();
+    fill("spkDevice", devs.filter(d=>d.kind==="audiooutput"));
+    fill("micDevice", devs.filter(d=>d.kind==="audioinput"));
+  }catch(e){}
+  function fill(id,list){
+    const sel=$(id); sel.innerHTML="";
+    if(!list.length){ sel.innerHTML="<option>grant mic permission to list devices</option>"; return; }
+    list.forEach(d=>{ const o=document.createElement("option"); o.value=d.deviceId;
+      o.textContent=d.label||`${d.kind} ${d.deviceId.slice(0,6)}`; sel.appendChild(o); });
+    // auto-select the controller
+    const idx=[...sel.options].findIndex(o=>/dualsense|wireless controller/i.test(o.textContent));
+    if(idx>=0) sel.selectedIndex=idx, $(id===("spkDevice")?"audioHint":"audioHint");
+  }
+}
+navigator.mediaDevices?.addEventListener?.("devicechange",refreshAudioDevices);
+
+async function ensureCtx(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") await audioCtx.resume(); }
+async function routeCtx(){ const id=$("spkDevice").value; if(audioCtx.setSinkId && id) { try{ await audioCtx.setSinkId(id); }catch(e){} } }
+
+$("tonePlay").onclick=async()=>{
+  await ensureCtx(); await routeCtx(); stopTone();
+  osc=audioCtx.createOscillator(); gain=audioCtx.createGain();
+  osc.type=$("waveform").value; osc.frequency.value=+$("toneFreq").value; gain.gain.value=0.25;
+  osc.connect(gain).connect(audioCtx.destination); osc.start();
+};
+$("toneStop").onclick=stopTone;
+function stopTone(){ if(osc){try{osc.stop()}catch(e){} osc=null;} if(sweeping){clearInterval(sweeping);sweeping=null;} }
+$("beepSweep").onclick=async()=>{
+  await ensureCtx(); await routeCtx(); stopTone();
+  osc=audioCtx.createOscillator(); gain=audioCtx.createGain();
+  osc.type="sine"; gain.gain.value=0.25; osc.connect(gain).connect(audioCtx.destination); osc.start();
+  let f=120; osc.frequency.value=f;
+  sweeping=setInterval(()=>{ f+=40; if(f>1600){stopTone();return;} osc.frequency.value=f; },40);
+};
+$("filePlay").onclick=async()=>{
+  const f=$("audioFile").files[0]; if(!f){ banner("Pick an audio file first."); return; }
+  fileAudio.src=URL.createObjectURL(f);
+  if(fileAudio.setSinkId){ try{ await fileAudio.setSinkId($("spkDevice").value); }catch(e){} }
+  fileAudio.play();
+};
+$("fileStop").onclick=()=>{ fileAudio.pause(); fileAudio.currentTime=0; };
+$("toneFreq").addEventListener("input",()=>{ if(osc) osc.frequency.value=+$("toneFreq").value; });
+$("waveform").addEventListener("change",()=>{ if(osc) osc.type=$("waveform").value; });
+
+$("micStart").onclick=async()=>{
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:$("micDevice").value?{exact:$("micDevice").value}:undefined}});
+    await refreshAudioDevices();              // labels now visible
+    await ensureCtx();
+    const src=audioCtx.createMediaStreamSource(micStream);
+    micAnalyser=audioCtx.createAnalyser(); micAnalyser.fftSize=1024; src.connect(micAnalyser);
+    const buf=new Uint8Array(micAnalyser.fftSize);
+    const tick=()=>{ micAnalyser.getByteTimeDomainData(buf);
+      let peak=0; for(const v of buf) peak=Math.max(peak,Math.abs(v-128));
+      $("micMeter").style.width=clamp(peak/128*100*1.6,0,100)+"%";
+      micRAF=requestAnimationFrame(tick); }; tick();
+  }catch(e){ banner("Mic access failed: "+e.message); }
+};
+$("micStop").onclick=()=>{
+  if(micRAF)cancelAnimationFrame(micRAF); micRAF=null; $("micMeter").style.width="0%";
+  if(micStream){ micStream.getTracks().forEach(t=>t.stop()); micStream=null; }
+};
+$("micRec").onclick=async()=>{
+  if(!micStream){ await $("micStart").onclick(); }
+  if(!micStream) return;
+  recChunks=[]; recorder=new MediaRecorder(micStream);
+  recorder.ondataavailable=e=>recChunks.push(e.data);
+  recorder.onstop=()=>{ const b=new Blob(recChunks,{type:"audio/webm"});
+    const a=$("recPlayback"); a.src=URL.createObjectURL(b); a.style.display="block"; };
+  recorder.start(); $("micRec").textContent="● recording…";
+  setTimeout(()=>{ if(recorder&&recorder.state!=="inactive"){recorder.stop();} $("micRec").textContent="⦿ Record 5s"; },5000);
+};
+
+/* ============================================================
+   Feature check + auto-reconnect to already-granted device
+   ============================================================ */
+(async function init(){
+  if(!("hid" in navigator)){
+    banner("⚠️ This browser has no <b>WebHID</b>. Use desktop <b>Chrome</b> or <b>Edge</b> (not Safari/Firefox, not iOS).");
+    $("connectBtn").disabled=true; return;
+  }
+  if(!window.isSecureContext){
+    banner("⚠️ Not a secure context. Run via <b>./serve.sh</b> and open <b>http://localhost:8000</b> (WebHID needs https or localhost).");
+  }
+  try{ const granted=await navigator.hid.getDevices();
+    const d=granted.find(x=>x.vendorId===VENDOR_SONY&&(x.productId===PID_DUALSENSE||x.productId===PID_DUALSENSE_EDGE));
+    if(d) await openDevice(d);
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
